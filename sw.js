@@ -1,9 +1,10 @@
-const CACHE = "mein-dienst-v9";
+const CACHE = "mein-dienst-v10";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./games.js",
   "./data.js",
   "./manifest.json",
   "./icon.svg",
