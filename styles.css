@@ -478,7 +478,7 @@ dialog.sheet {
   transform: translateX(-50%);
   width: min(430px, 100%);
   max-height: min(80dvh, 720px);
-  overflow-y: auto;
+  overflow: hidden;
   margin: 0;
   border: 0;
   border-radius: 24px 24px 0 0;
@@ -490,8 +490,15 @@ dialog.sheet {
 }
 
 dialog.sheet[open] {
-  display: block !important;
+  display: flex !important;
+  flex-direction: column;
   pointer-events: auto;
+}
+
+dialog.sheet > div:first-of-type {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 dialog.sheet::backdrop {
@@ -543,6 +550,37 @@ dialog.sheet::backdrop {
   color: var(--faint);
 }
 
+.sheet-foot {
+  display: flex;
+  align-items: stretch;
+  gap: 0.55rem;
+  margin-top: 1rem;
+  flex-shrink: 0;
+}
+
+.sheet-gear {
+  flex: 0 0 2.8rem;
+  width: 2.8rem;
+  min-height: 2.8rem;
+  border: 1px solid var(--line);
+  background: var(--bg-card);
+  border-radius: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+
+.sheet-gear[hidden] {
+  display: none;
+}
+
+.sheet-gear svg {
+  display: block;
+  flex-shrink: 0;
+}
+
 .sheet-close {
   width: 100%;
   margin-top: 1rem;
@@ -551,6 +589,29 @@ dialog.sheet::backdrop {
   border-radius: 14px;
   background: var(--bg-card);
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sheet-foot .sheet-close {
+  flex: 1;
+  width: auto;
+  margin-top: 0;
+}
+
+.pick-list button.current {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 0;
+}
+
+.pick-list button small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 0.15rem;
+}
+
+.day-saved {
+  margin: 0.75rem 0 0;
 }
 
 .field {
