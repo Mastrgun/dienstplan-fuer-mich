@@ -128,6 +128,9 @@ const state = {
   seenHint: false,
 };
 
+let activeDayNum = null;
+let pickingShift = false;
+
 function monthKey(year, month) {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
@@ -322,6 +325,25 @@ function shiftInfo(code) {
   if (!clean) return { code: "", name: "kein Eintrag", start: "", end: "", kind: "empty" };
   if (state.shifts[clean]) return { code: clean, ...state.shifts[clean] };
   return { code: clean, name: clean, start: "", end: "", kind: "day" };
+}
+
+function addKnownCode(set, raw) {
+  const code = (raw || "").split("/")[0].trim();
+  if (code) set.add(code);
+}
+
+function knownShiftCodes() {
+  const used = new Set(Object.keys(state.shifts || {}));
+  for (const month of Object.values(state.months)) {
+    for (const day of month.days || []) addKnownCode(used, day.code);
+    for (const person of month.team || []) {
+      const list = Array.isArray(person.codes)
+        ? person.codes
+        : (person.days || []).map((day) => day.code);
+      for (const raw of list) addKnownCode(used, raw);
+    }
+  }
+  return [...used].sort((a, b) => a.localeCompare(b, "de", { numeric: true }));
 }
 
 function isWork(info) {
@@ -740,11 +762,81 @@ function shiftMonth(delta) {
   render();
 }
 
-function openDay(dayNum) {
+function setDayGearVisible(visible) {
+  const gear = $("btn-edit-day");
+  if (!gear) return;
+  gear.hidden = !visible;
+}
+
+function setOwnDayCode(dayNum, code) {
+  const month = currentMonth();
+  if (!month) return false;
+  const entry = month.days.find((day) => day.day === dayNum);
+  if (!entry) return false;
+  const next = (code || "").trim();
+  if ((entry.code || "") === next) {
+    openDay(dayNum);
+    return true;
+  }
+  entry.code = next;
+  saveState();
+  render();
+  openDay(dayNum, { saved: true });
+  return true;
+}
+
+function renderShiftPicker(dayNum) {
+  const month = currentMonth();
+  const entry = month && month.days.find((day) => day.day === dayNum);
+  if (!month || !entry) return;
+  const current = (entry.code || "").split("/")[0].trim();
+  const codes = knownShiftCodes();
+  const wd = weekdayName(month.year, month.month, dayNum);
+  pickingShift = true;
+  setDayGearVisible(true);
+  if (!codes.length) {
+    $("day-body").innerHTML = `
+      <p class="muted">${wd}, ${dayNum}. ${MONTHS_DE[month.month - 1]} ${month.year}</p>
+      <h2>Dienst wählen</h2>
+      <p class="hint">Keine bekannten Dienste. Lade zuerst einen Plan.</p>`;
+    return;
+  }
+  $("day-body").innerHTML = `
+    <p class="muted">${wd}, ${dayNum}. ${MONTHS_DE[month.month - 1]} ${month.year}</p>
+    <h2>Dienst wählen</h2>
+    <p class="muted">Nur Dienste, die die App schon kennt – zum Beispiel nach einem Tausch.</p>
+    <div class="pick-list" id="shift-pick">
+      ${codes
+        .map((code) => {
+          const info = shiftInfo(code);
+          const currentClass = code === current ? " current" : "";
+          const range = formatRange(info);
+          return `<button type="button" data-code="${escapeHtml(code)}" class="${currentClass.trim()}">
+            ${escapeHtml(info.name)}
+            <small>${escapeHtml(code)}${range ? ` · ${escapeHtml(range)}` : ""}</small>
+          </button>`;
+        })
+        .join("")}
+    </div>`;
+  $("shift-pick").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-code]");
+    if (!btn) return;
+    setOwnDayCode(dayNum, btn.dataset.code);
+  });
+}
+
+function openDay(dayNum, options = {}) {
   const month = currentMonth();
   if (!month) return;
   const entry = month.days.find((day) => day.day === dayNum);
   if (!entry) return;
+  activeDayNum = dayNum;
+  pickingShift = false;
+  if (options.pick) {
+    renderShiftPicker(dayNum);
+    openSheet("day-dialog");
+    return;
+  }
   const info = shiftInfo(entry.code);
   const wd = weekdayName(month.year, month.month, dayNum);
   const extras = [formatHours(info.duration), formatBreak(info)].filter(Boolean).join(" · ");
@@ -767,11 +859,13 @@ function openDay(dayNum) {
   } else if (isWork(info)) {
     matesHtml = `<h3 class="mates-title">Mit im Dienst</h3><p class="hint">An dem Tag ist sonst niemand eingeteilt.</p>`;
   }
+  setDayGearVisible(true);
   $("day-body").innerHTML = `
     <p class="muted">${wd}, ${dayNum}. ${MONTHS_DE[month.month - 1]} ${month.year}</p>
     <h2>${escapeHtml(info.name)}</h2>
     <p class="muted">${formatRange(info) || "Ganztägig"}${info.code ? ` · ${escapeHtml(info.code)}` : ""}</p>
     ${extras ? `<p class="muted">${escapeHtml(extras)}</p>` : ""}
+    ${options.saved ? `<p class="status ok day-saved">Gespeichert auf diesem Handy.</p>` : ""}
     ${matesHtml}`;
   openSheet("day-dialog");
 }
@@ -984,6 +1078,14 @@ function init() {
   });
   $("btn-reload").addEventListener("click", () => {
     reloadPage();
+  });
+  $("btn-edit-day").addEventListener("click", () => {
+    if (activeDayNum == null) return;
+    if (pickingShift) {
+      openDay(activeDayNum);
+      return;
+    }
+    openDay(activeDayNum, { pick: true });
   });
   $("btn-close-day").addEventListener("click", () => closeSheet("day-dialog"));
   $("btn-close-settings").addEventListener("click", () => {
